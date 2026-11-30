@@ -14,8 +14,13 @@ import java.awt.RenderingHints;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.io.Serializable;
+import java.util.ArrayList;
+import java.util.EventListener;
+import java.util.EventObject;
+import java.util.List;
 import java.util.regex.Pattern;
 import javax.swing.JTextField;
+import javax.swing.RowFilter;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 
@@ -39,10 +44,13 @@ public class CampoFiltroBean extends JTextField implements Serializable{
     private Color colorFondoOriginal;
     
     private int[] columnasFiltro = new int[]{0,1};
+    
+    private transient List<FiltroCambiadoListener> listeners;
 
     public CampoFiltroBean(){
         super(15);
         this.colorFondoOriginal = getBackground();
+        this.listeners = new ArrayList<>();
         inicializarComportamiento();
     }
 
@@ -163,6 +171,9 @@ public class CampoFiltroBean extends JTextField implements Serializable{
         boolean activo = isFiltrando();
         super.setBackground(activo ? colorFiltroActivo : colorFondoOriginal);
         repaint();
+        String regex = construirExpresionRegular();
+        
+        notificarFiltroCambiado(new FiltroCambiadoEvent(this, getTextoLimpio(),regex,columnasFiltro));
     }
     
     private void inicializarComportamiento(){
@@ -193,4 +204,74 @@ public class CampoFiltroBean extends JTextField implements Serializable{
         });
                 
     }
+    
+    /**
+     * Encapsula el evento
+     */
+    public static class FiltroCambiadoEvent extends EventObject {
+        
+        private final String textoFiltro;
+        private final String expresionRegular;
+        private final int[] columnasFiltro;
+        
+        public FiltroCambiadoEvent(Object source, String textoFiltro, String expresionRegular, int[] columnasFiltro) {
+            super(source);
+            this.columnasFiltro = columnasFiltro;
+            this.textoFiltro = textoFiltro;
+            this.expresionRegular = expresionRegular;            
+        }
+        
+        public String getTextoFiltro(){
+            return textoFiltro;
+        }
+        
+        public String getExpresionRegular(){
+            return expresionRegular;
+        }
+        
+        public int[] getColumnasFiltro(){
+            return columnasFiltro;
+        }
+        
+        // TODO: Comentar esto bien
+        public <M,I> RowFilter<M,I> crearRowFilter(){
+            if (expresionRegular == null || expresionRegular.isEmpty()){
+                return null;
+            }
+            if (expresionRegular != null && columnasFiltro.length > 0){
+                return RowFilter.regexFilter(expresionRegular, columnasFiltro);
+            }
+            return RowFilter.regexFilter(expresionRegular);
+        }
+    }
+    
+    public interface FiltroCambiadoListener extends EventListener{
+        void capturarFiltroCambiado(FiltroCambiadoEvent evt);
+    }
+    
+    public void addFiltroCambiadoListener(FiltroCambiadoListener listener){
+        if (listeners == null){
+            listeners = new ArrayList<>();
+        }
+        if (listeners != null && !listeners.contains(listener)){
+            listeners.add(listener);
+        }
+    }
+    
+    public void removeFiltroCambiadoListener(FiltroCambiadoListener listener){
+        if (listeners != null){
+            listeners.remove(listener);
+        }
+    }
+    
+    public void notificarFiltroCambiado(FiltroCambiadoEvent evt){
+        if (listeners == null){
+            return;
+        }
+        for (FiltroCambiadoListener listener : new ArrayList<>(listeners)){
+            listener.capturarFiltroCambiado(evt);
+        }
+    }
+    
+    
 }
